@@ -20,7 +20,10 @@ from datetime import datetime, timezone
 # Target User IDs (Primary: Keerthana, Fallback: Demo)
 PRIMARY_USER_ID = "62ca3bc3-b1b6-446a-9e25-cbf86ddd136e"
 DEMO_USER_ID = "733f4f07-4051-4ff1-98c3-f4e41351c528"
-DEFAULT_URL = "http://127.0.0.1:8000/api/v1/wearable-sync"
+DEFAULT_URLS = [
+    "http://127.0.0.1:8001/api/v1/wearable-sync",
+    "http://127.0.0.1:8000/api/v1/wearable-sync",
+]
 DB_PATH = os.path.join(os.path.dirname(__file__), "..", "backend", "menstrual_health.db")
 
 
@@ -54,8 +57,8 @@ def write_to_sqlite(user_id: str, hr: float, temp: float, ax: float, ay: float, 
         return False
 
 
-def post_to_backend(user_id: str, hr: float, temp: float, ax: float, ay: float, az: float, alert_str: str, api_url: str = DEFAULT_URL):
-    """Sends JSON POST to FastAPI /api/v1/wearable-sync"""
+def post_to_backend(user_id: str, hr: float, temp: float, ax: float, ay: float, az: float, alert_str: str, api_url: str = None):
+    """Sends JSON POST to FastAPI /api/v1/wearable-sync across known ports, with DB fallback."""
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     payload = {
         "user_id": user_id,
@@ -79,22 +82,26 @@ def post_to_backend(user_id: str, hr: float, temp: float, ax: float, ay: float, 
     }
     
     data = json.dumps(payload).encode("utf-8")
-    req = urllib.request.Request(
-        api_url,
-        data=data,
-        headers={"Content-Type": "application/json"}
-    )
-    
-    try:
-        with urllib.request.urlopen(req, timeout=2) as response:
-            if response.status == 200:
-                print(f"[LIVE SYNC -> HTTP 200] HR: {hr} BPM | Temp: {temp} C | Movement: ({ax}, {ay}, {az}) | Alert: {alert_str}")
-                return True
-    except Exception:
-        # If server isn't running or socket restricted, write straight to SQLite
-        if write_to_sqlite(user_id, hr, temp, ax, ay, az, alert_str):
-            print(f"[LIVE SYNC -> DATABASE] HR: {hr} BPM | Temp: {temp} C | Movement: ({ax}, {ay}, {az}) | Alert: {alert_str}")
-            return True
+    urls_to_try = [api_url] if api_url else DEFAULT_URLS
+
+    for url in urls_to_try:
+        try:
+            req = urllib.request.Request(
+                url,
+                data=data,
+                headers={"Content-Type": "application/json"}
+            )
+            with urllib.request.urlopen(req, timeout=1.5) as response:
+                if response.status == 200:
+                    print(f"[LIVE SYNC -> {url}] HR: {hr} BPM | Temp: {temp} C | Movement: ({ax}, {ay}, {az}) | Alert: {alert_str}")
+                    return True
+        except Exception:
+            continue
+
+    # Fallback: write straight to SQLite database
+    if write_to_sqlite(user_id, hr, temp, ax, ay, az, alert_str):
+        print(f"[LIVE SYNC -> DATABASE] HR: {hr} BPM | Temp: {temp} C | Movement: ({ax}, {ay}, {az}) | Alert: {alert_str}")
+        return True
     return False
 
 

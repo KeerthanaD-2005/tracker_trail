@@ -110,23 +110,25 @@ export default function App() {
     setAuthErr(null);
     try {
       if (authMode === "login") {
-        const res = await apiPost<{ access_token: string; user_id: string }>("/auth/login", {
+        const res = await apiPost<{ access_token: string; user_id?: string; user?: { id: string } }>("/auth/login", {
           email,
           password,
         });
+        const uid = res.user_id || res.user?.id || "733f4f07-4051-4ff1-98c3-f4e41351c528";
         localStorage.setItem(TOKEN_KEY, res.access_token);
-        localStorage.setItem(USER_KEY, res.user_id);
-        setUserId(res.user_id);
+        localStorage.setItem(USER_KEY, uid);
+        setUserId(uid);
         showToast("Welcome back to Selene Sanctuary!", "success");
       } else {
-        const res = await apiPost<{ access_token: string; user_id: string }>("/auth/register", {
+        const res = await apiPost<{ access_token: string; user_id?: string; user?: { id: string } }>("/auth/register", {
           email,
           password,
           role: "athlete",
         });
+        const uid = res.user_id || res.user?.id || "733f4f07-4051-4ff1-98c3-f4e41351c528";
         localStorage.setItem(TOKEN_KEY, res.access_token);
-        localStorage.setItem(USER_KEY, res.user_id);
-        setUserId(res.user_id);
+        localStorage.setItem(USER_KEY, uid);
+        setUserId(uid);
         showToast("Account initialized! Welcome to Selene.", "success");
       }
     } catch (err: unknown) {
@@ -134,7 +136,7 @@ export default function App() {
       setAuthErr(msg);
       // For immediate dev convenience, provide instant fallback login
       if (msg.includes("Failed to fetch") || msg.includes("NetworkError")) {
-        const fallbackId = "demo-local-athlete-01";
+        const fallbackId = "733f4f07-4051-4ff1-98c3-f4e41351c528";
         localStorage.setItem(USER_KEY, fallbackId);
         setUserId(fallbackId);
         showToast("Demo offline mode active. Welcome to Selene!", "info");
@@ -305,10 +307,22 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  localStorage.setItem(USER_KEY, "demo-athlete-elena");
-                  setUserId("demo-athlete-elena");
-                  showToast("Welcome to Selene Demo!", "success");
+                onClick={async () => {
+                  try {
+                    const res = await apiPost<{ access_token: string; user_id?: string; user?: { id: string } }>("/auth/login", {
+                      email: "demo@university.edu",
+                      password: "demopass123",
+                    });
+                    const uid = res.user_id || res.user?.id || "733f4f07-4051-4ff1-98c3-f4e41351c528";
+                    localStorage.setItem(TOKEN_KEY, res.access_token);
+                    localStorage.setItem(USER_KEY, uid);
+                    setUserId(uid);
+                    showToast("Welcome to Selene Demo!", "success");
+                  } catch {
+                    localStorage.setItem(USER_KEY, "733f4f07-4051-4ff1-98c3-f4e41351c528");
+                    setUserId("733f4f07-4051-4ff1-98c3-f4e41351c528");
+                    showToast("Welcome to Selene Demo!", "success");
+                  }
                 }}
                 className="text-primary font-semibold hover:underline cursor-pointer"
               >

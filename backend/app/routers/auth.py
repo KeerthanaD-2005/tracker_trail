@@ -46,7 +46,7 @@ def register_user(body: UserRegister, db: Session = Depends(get_db)):
         db.commit()
 
     token = create_access_token({"sub": str(user.id), "email": user.email, "role": user.role})
-    return TokenResponse(access_token=token, token_type="bearer", user=UserOut.model_validate(user))
+    return TokenResponse(access_token=token, token_type="bearer", user=UserOut.model_validate(user), user_id=str(user.id))
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -89,7 +89,7 @@ def login_user(body: UserLogin, db: Session = Depends(get_db)):
         )
 
     token = create_access_token({"sub": str(user.id), "email": user.email, "role": user.role})
-    return TokenResponse(access_token=token, token_type="bearer", user=UserOut.model_validate(user))
+    return TokenResponse(access_token=token, token_type="bearer", user=UserOut.model_validate(user), user_id=str(user.id))
 
 
 @router.get("/me", response_model=UserOut)
