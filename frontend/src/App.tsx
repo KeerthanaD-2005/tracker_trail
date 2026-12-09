@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   apiDelete,
   apiGet,
   apiPost,
+  getStoredServerUrl,
+  isNativeMobileApp,
+  setStoredServerUrl,
+  testServerConnection,
   TOKEN_KEY,
   type CalendarReminder,
   type Dashboard,
@@ -42,6 +46,13 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authErr, setAuthErr] = useState<string | null>(null);
 
+  // Mobile / Laptop Server Connection State
+  const [serverOnline, setServerOnline] = useState<boolean | null>(null);
+  const [showServerConfig, setShowServerConfig] = useState<boolean>(() => isNativeMobileApp());
+  const [serverUrlInput, setServerUrlInput] = useState<string>(() => getStoredServerUrl());
+  const [testingServer, setTestingServer] = useState(false);
+  const [serverStatusMsg, setServerStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
   // Modals & UI State
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
@@ -75,10 +86,30 @@ export default function App() {
         : await apiGet<Dashboard>("/dashboard");
       setDash(data);
       setUser(data.user);
+      setServerOnline(true);
     } catch {
-      // offline or mock fallback
+      setServerOnline(false);
     }
   }, [userId]);
+
+  const handleSaveAndTestServer = async () => {
+    setTestingServer(true);
+    setServerStatusMsg(null);
+    const saved = setStoredServerUrl(serverUrlInput);
+    setServerUrlInput(saved);
+    const res = await testServerConnection(saved);
+    setTestingServer(false);
+    setServerOnline(res.ok);
+    if (res.ok) {
+      setServerStatusMsg({ ok: true, text: `Connected to ${res.url}` });
+      showToast("Laptop Server connected!", "success");
+    } else {
+      setServerStatusMsg({
+        ok: false,
+        text: `Unreachable: ${res.url} (${res.error || "check Hotspot & run_app.bat"})`,
+      });
+    }
+  };
 
   const refreshReminders = useCallback(async () => {
     try {
@@ -110,23 +141,25 @@ export default function App() {
     setAuthErr(null);
     try {
       if (authMode === "login") {
-        const res = await apiPost<{ access_token: string; user_id: string }>("/auth/login", {
+        const res = await apiPost<{ access_token: string; user_id?: string; user?: { id: string } }>("/auth/login", {
           email,
           password,
         });
+        const uid = res.user_id || res.user?.id || "733f4f07-4051-4ff1-98c3-f4e41351c528";
         localStorage.setItem(TOKEN_KEY, res.access_token);
-        localStorage.setItem(USER_KEY, res.user_id);
-        setUserId(res.user_id);
+        localStorage.setItem(USER_KEY, uid);
+        setUserId(uid);
         showToast("Welcome back to Selene Sanctuary!", "success");
       } else {
-        const res = await apiPost<{ access_token: string; user_id: string }>("/auth/register", {
+        const res = await apiPost<{ access_token: string; user_id?: string; user?: { id: string } }>("/auth/register", {
           email,
           password,
           role: "athlete",
         });
+        const uid = res.user_id || res.user?.id || "733f4f07-4051-4ff1-98c3-f4e41351c528";
         localStorage.setItem(TOKEN_KEY, res.access_token);
-        localStorage.setItem(USER_KEY, res.user_id);
-        setUserId(res.user_id);
+        localStorage.setItem(USER_KEY, uid);
+        setUserId(uid);
         showToast("Account initialized! Welcome to Selene.", "success");
       }
     } catch (err: unknown) {
@@ -134,7 +167,7 @@ export default function App() {
       setAuthErr(msg);
       // For immediate dev convenience, provide instant fallback login
       if (msg.includes("Failed to fetch") || msg.includes("NetworkError")) {
-        const fallbackId = "demo-local-athlete-01";
+        const fallbackId = "733f4f07-4051-4ff1-98c3-f4e41351c528";
         localStorage.setItem(USER_KEY, fallbackId);
         setUserId(fallbackId);
         showToast("Demo offline mode active. Welcome to Selene!", "info");
@@ -305,15 +338,84 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  localStorage.setItem(USER_KEY, "demo-athlete-elena");
-                  setUserId("demo-athlete-elena");
-                  showToast("Welcome to Selene Demo!", "success");
+                onClick={async () => {
+                  try {
+                    const res = await apiPost<{ access_token: string; user_id?: string; user?: { id: string } }>("/auth/login", {
+                      email: "demo@university.edu",
+                      password: "demopass123",
+                    });
+                    const uid = res.user_id || res.user?.id || "733f4f07-4051-4ff1-98c3-f4e41351c528";
+                    localStorage.setItem(TOKEN_KEY, res.access_token);
+                    localStorage.setItem(USER_KEY, uid);
+                    setUserId(uid);
+                    setServerOnline(true);
+                    showToast("Welcome to Selene! Live server connected.", "success");
+                  } catch {
+                    localStorage.setItem(USER_KEY, "733f4f07-4051-4ff1-98c3-f4e41351c528");
+                    setUserId("733f4f07-4051-4ff1-98c3-f4e41351c528");
+                    setServerOnline(false);
+                    showToast(
+                      isNativeMobileApp()
+                        ? "Server unreachable — tap Offline in top bar to set Laptop IP."
+                        : "Demo offline mode active. Welcome to Selene!",
+                      "info"
+                    );
+                  }
                 }}
                 className="text-primary font-semibold hover:underline cursor-pointer"
               >
                 Explore Demo Preview →
               </button>
+            </div>
+
+            <div className="pt-3 border-t border-surface-container/70">
+              <button
+                type="button"
+                onClick={() => setShowServerConfig((v) => !v)}
+                className="w-full flex items-center justify-between text-xs text-on-surface-variant hover:text-primary cursor-pointer"
+              >
+                <span className="font-semibold">
+                  {showServerConfig ? "Hide Laptop Server Settings" : "Laptop Server Connection (Mobile App)"}
+                </span>
+                <span>{showServerConfig ? "▲" : "▼"}</span>
+              </button>
+
+              {showServerConfig && (
+                <div className="mt-3 p-3 rounded-2xl bg-surface-container-low border border-surface-container-high space-y-2">
+                  <p className="text-[11px] text-on-surface-variant leading-relaxed">
+                    Keep ESP32 plugged into your laptop via USB and run <code>run_app.bat</code>. Enter the{" "}
+                    <strong>MOBILE APP / WI-FI</strong> URL shown in the laptop terminal:
+                  </p>
+                  <div className="flex gap-2">
+                    <input
+                      type="url"
+                      value={serverUrlInput}
+                      onChange={(e) => setServerUrlInput(e.target.value)}
+                      placeholder="http://192.168.43.100:8000"
+                      className="flex-1 bg-surface-container-lowest text-on-surface rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-primary border border-surface-container-high"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSaveAndTestServer}
+                      disabled={testingServer}
+                      className="px-3 py-2 rounded-xl bg-secondary text-on-secondary text-xs font-semibold cursor-pointer whitespace-nowrap"
+                    >
+                      {testingServer ? "..." : "Save & Test"}
+                    </button>
+                  </div>
+                  {serverStatusMsg && (
+                    <div
+                      className={`text-[11px] px-2.5 py-1.5 rounded-lg ${
+                        serverStatusMsg.ok
+                          ? "bg-secondary-container/50 text-secondary"
+                          : "bg-error-container/70 text-on-error-container"
+                      }`}
+                    >
+                      {serverStatusMsg.text}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </form>
         </div>
@@ -329,6 +431,12 @@ export default function App() {
         setTab={setTab}
         user={user}
         phase={phase}
+        serverOnline={serverOnline}
+        latestHrv={
+          dash?.latest_wearable && typeof dash.latest_wearable === "object" && "hrv_ms" in dash.latest_wearable
+            ? Number((dash.latest_wearable as Record<string, unknown>).hrv_ms || 0) || null
+            : null
+        }
         onOpenProfile={() => setProfileModalOpen(true)}
         onLogout={handleLogout}
       />
@@ -372,6 +480,7 @@ export default function App() {
             dash={dash}
             phase={phase}
             user={user}
+            serverOnline={serverOnline}
             setTab={setTab}
             showToast={showToast}
           />
@@ -477,6 +586,11 @@ export default function App() {
         onUserUpdated={(updatedUser) => {
           setUser(updatedUser);
           refreshDashboard();
+        }}
+        onServerUrlSaved={() => {
+          setServerOnline(true);
+          refreshDashboard();
+          refreshReminders();
         }}
         showToast={showToast}
       />

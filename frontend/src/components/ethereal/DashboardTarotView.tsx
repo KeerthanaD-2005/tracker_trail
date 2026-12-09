@@ -429,19 +429,37 @@ export const DashboardTarotView: React.FC<DashboardTarotViewProps> = ({
                 </div>
               </div>
 
-              {/* 3 Clean Stat Badges */}
+             {/* Live ESP32 Stat Badges */}
               <div className="grid grid-cols-3 gap-2 pt-2 border-t border-surface-container/60 text-center">
                 <div className="p-2 rounded-xl bg-surface-container-low/70">
-                  <span className="font-label-caps text-[10px] text-on-surface-variant uppercase block">Heart Rate</span>
-                  <span className="font-headline-sm text-sm font-bold text-primary">54 bpm</span>
+                  <span className="font-label-caps text-[10px] text-on-surface-variant uppercase block">
+                    Heart Rate
+                  </span>
+                  <span className="font-headline-sm text-sm font-bold text-primary">
+                    {dash?.latest_wearable?.resting_hr != null
+                      ? `${Math.round(Number(dash.latest_wearable.resting_hr))} BPM`
+                      : "--"}
+                  </span>
                 </div>
+
                 <div className="p-2 rounded-xl bg-surface-container-low/70">
-                  <span className="font-label-caps text-[10px] text-on-surface-variant uppercase block">Body Temp</span>
-                  <span className="font-headline-sm text-sm font-bold text-secondary">36.3°C</span>
+                  <span className="font-label-caps text-[10px] text-on-surface-variant uppercase block">
+                    Body Temp
+                  </span>
+                  <span className="font-headline-sm text-sm font-bold text-secondary">
+                    {dash?.latest_wearable?.skin_temp_c != null
+                      ? `${Number(dash.latest_wearable.skin_temp_c).toFixed(1)}°C`
+                      : "--"}
+                  </span>
                 </div>
+
                 <div className="p-2 rounded-xl bg-surface-container-low/70">
-                  <span className="font-label-caps text-[10px] text-on-surface-variant uppercase block">Recovery</span>
-                  <span className="font-headline-sm text-sm font-bold text-tertiary">+12%</span>
+                  <span className="font-label-caps text-[10px] text-on-surface-variant uppercase block">
+                    Alert Status
+                  </span>
+                  <span className="font-headline-sm text-sm font-bold text-tertiary">
+                    {((dash?.latest_wearable?.raw as Record<string, any>)?.alert as string) || "NORMAL"}
+                  </span>
                 </div>
               </div>
 

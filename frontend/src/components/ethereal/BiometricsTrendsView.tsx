@@ -7,6 +7,7 @@ interface BiometricsTrendsViewProps {
   dash: Dashboard | null;
   phase: Phase | null;
   user: User | null;
+  serverOnline?: boolean | null;
   setTab: (tab: EtherealTab) => void;
   showToast: (msg: string, type?: "success" | "error" | "info") => void;
 }
@@ -15,6 +16,7 @@ export const BiometricsTrendsView: React.FC<BiometricsTrendsViewProps> = ({
   dash,
   phase,
   user,
+  serverOnline = null,
   setTab,
   showToast,
 }) => {
@@ -89,9 +91,13 @@ export const BiometricsTrendsView: React.FC<BiometricsTrendsViewProps> = ({
             {/* Live Device Status Capsule */}
             <div className="flex flex-col items-start md:items-end gap-2">
               <div className="flex items-center gap-3 px-4 py-2 rounded-full bg-surface-container-lowest/80 backdrop-blur-xl shadow-sm border border-surface-container-high/60">
-                <span className={`w-2.5 h-2.5 rounded-full ${latestWearable ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)] animate-pulse" : "bg-secondary shadow-[0_0_8px_rgba(58,103,89,0.7)]"}`} />
+                <span className={`w-2.5 h-2.5 rounded-full ${serverOnline === false ? "bg-error" : latestWearable ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)] animate-pulse" : "bg-secondary shadow-[0_0_8px_rgba(58,103,89,0.7)]"}`} />
                 <span className="font-label-md text-label-md text-on-surface font-medium">
-                  {latestWearable ? "Wearable Hardware Connected" : "Smart Sensor Connected"}
+                  {serverOnline === false
+                    ? "Laptop Server Offline"
+                    : latestWearable
+                    ? "Wearable Hardware Connected"
+                    : "Smart Sensor Ready"}
                 </span>
                 <span className="text-on-surface-variant/40">|</span>
                 <span className="flex items-center gap-1 font-label-caps text-label-caps text-secondary font-semibold">

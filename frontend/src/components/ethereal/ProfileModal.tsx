@@ -1,12 +1,19 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import type { User } from "../../api";
-import { apiPatch } from "../../api";
+import {
+  apiPatch,
+  getStoredServerUrl,
+  isNativeMobileApp,
+  setStoredServerUrl,
+  testServerConnection,
+} from "../../api";
 
 interface ProfileModalProps {
   user: User | null;
   isOpen: boolean;
   onClose: () => void;
   onUserUpdated: (u: User) => void;
+  onServerUrlSaved?: () => void;
   showToast: (msg: string, type?: "success" | "error" | "info") => void;
 }
 
@@ -15,9 +22,38 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   isOpen,
   onClose,
   onUserUpdated,
+  onServerUrlSaved,
   showToast,
 }) => {
-  if (!isOpen) return null;
+  const [serverUrlInput, setServerUrlInput] = useState(() => getStoredServerUrl());
+  const [testingServer, setTestingServer] = useState(false);
+  const [serverTestMsg, setServerTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setServerUrlInput(getStoredServerUrl());
+      setServerTestMsg(null);
+    }
+  }, [isOpen]);
+
+  const handleSaveAndTestServer = async () => {
+    setTestingServer(true);
+    setServerTestMsg(null);
+    const saved = setStoredServerUrl(serverUrlInput);
+    setServerUrlInput(saved);
+    const res = await testServerConnection(saved);
+    setTestingServer(false);
+    if (res.ok) {
+      setServerTestMsg({ ok: true, text: `Connected to ${res.url}` });
+      showToast("Connected to Laptop Server! Live ESP32 sync active.", "success");
+      onServerUrlSaved?.();
+    } else {
+      setServerTestMsg({
+        ok: false,
+        text: `Cannot reach ${res.url} (${res.error || "network error"}). Check Hotspot & run_app.bat.`,
+      });
+    }
+  };
 
   const [displayName, setDisplayName] = useState(user?.display_name || "");
   const [age, setAge] = useState<number>(user?.age || 24);
@@ -35,6 +71,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     user?.favorite_cuisines || "indian,mediterranean"
   );
   const [saving, setSaving] = useState(false);
+
+  if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -224,6 +262,50 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               placeholder="e.g. indian, mediterranean, japanese, mexican"
               className="w-full bg-surface-container-low text-on-surface rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary border border-surface-container-high"
             />
+          </div>
+
+          <div className="rounded-2xl bg-surface-container-low/80 border border-surface-container-high p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-label-caps text-primary uppercase text-xs font-semibold">
+                Laptop Server & ESP32 USB Bridge
+              </span>
+              {isNativeMobileApp() && (
+                <span className="px-2 py-0.5 rounded-full bg-primary-fixed/50 text-primary text-[10px] font-semibold">
+                  Mobile Mode
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-on-surface-variant">
+              Enter the <strong>MOBILE APP / WI-FI</strong> URL printed by <code>run_app.bat</code> on your laptop (e.g. <code>http://192.168.43.100:8000</code>). Leave blank on laptop browser.
+            </p>
+            <div className="flex gap-2">
+              <input
+                type="url"
+                value={serverUrlInput}
+                onChange={(e) => setServerUrlInput(e.target.value)}
+                placeholder="http://192.168.43.100:8000"
+                className="flex-1 bg-surface-container-lowest text-on-surface rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-primary border border-surface-container-high"
+              />
+              <button
+                type="button"
+                onClick={handleSaveAndTestServer}
+                disabled={testingServer}
+                className="px-4 py-2 rounded-xl bg-secondary text-on-secondary text-xs font-semibold hover:opacity-90 cursor-pointer whitespace-nowrap"
+              >
+                {testingServer ? "Testing..." : "Save & Test"}
+              </button>
+            </div>
+            {serverTestMsg && (
+              <div
+                className={`text-xs px-3 py-2 rounded-lg ${
+                  serverTestMsg.ok
+                    ? "bg-secondary-container/50 text-secondary"
+                    : "bg-error-container/70 text-on-error-container"
+                }`}
+              >
+                {serverTestMsg.text}
+              </div>
+            )}
           </div>
 
           <div className="flex gap-3 pt-4 border-t border-surface-container/60">
