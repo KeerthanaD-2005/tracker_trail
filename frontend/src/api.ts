@@ -1,16 +1,72 @@
 export const TOKEN_KEY = "mh_token";
 export const API_URL_KEY = "mh_api_url";
+export const DEFAULT_MOBILE_SERVER_URL = "http://192.168.43.1:8000";
+
+export function isNativeMobileApp(): boolean {
+  if (typeof window === "undefined") return false;
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  if (cap?.isNativePlatform?.()) return true;
+  const origin = window.location.origin;
+  return origin.startsWith("capacitor://") || (origin.startsWith("http://localhost") && !window.location.port);
+}
+
+export function normalizeServerUrl(raw: string): string {
+  let clean = raw.trim().replace(/\/+$/, "");
+  if (!clean) return "";
+  clean = clean.replace(/\/api\/v1$/i, "");
+  if (!/^https?:\/\//i.test(clean)) {
+    clean = `http://${clean}`;
+  }
+  return clean.replace(/\/+$/, "");
+}
+
+export function getStoredServerUrl(): string {
+  if (typeof window === "undefined") return "";
+  const custom = localStorage.getItem(API_URL_KEY);
+  if (custom) return normalizeServerUrl(custom);
+  return isNativeMobileApp() ? DEFAULT_MOBILE_SERVER_URL : "";
+}
+
+export function setStoredServerUrl(raw: string): string {
+  const normalized = normalizeServerUrl(raw);
+  if (typeof window !== "undefined") {
+    if (normalized) {
+      localStorage.setItem(API_URL_KEY, normalized);
+    } else {
+      localStorage.removeItem(API_URL_KEY);
+    }
+  }
+  return normalized;
+}
 
 export function getApiBase(): string {
   if (typeof window !== "undefined") {
     const custom = localStorage.getItem(API_URL_KEY);
-    if (custom) return `${custom.replace(/\/$/, "")}/api/v1`;
-    const origin = window.location.origin;
-    if (origin.startsWith("capacitor://") || (origin.startsWith("http://localhost") && !window.location.port)) {
-      return "http://192.168.1.2:8000/api/v1";
+    if (custom) return `${normalizeServerUrl(custom)}/api/v1`;
+    if (isNativeMobileApp()) {
+      return `${DEFAULT_MOBILE_SERVER_URL}/api/v1`;
     }
   }
   return "/api/v1";
+}
+
+export async function testServerConnection(rawUrl?: string): Promise<{ ok: boolean; url: string; error?: string }> {
+  const base = rawUrl !== undefined ? normalizeServerUrl(rawUrl) : getStoredServerUrl();
+  const healthUrl = base ? `${base}/api/v1/health` : "/api/v1/health";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const res = await fetch(healthUrl, { signal: controller.signal });
+    if (!res.ok) {
+      return { ok: false, url: base || window.location.origin, error: `HTTP ${res.status}` };
+    }
+    return { ok: true, url: base || window.location.origin };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return { ok: false, url: base || window.location.origin, error: msg };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function getAuthHeaders(): Record<string, string> {

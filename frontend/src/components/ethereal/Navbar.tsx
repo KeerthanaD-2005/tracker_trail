@@ -14,6 +14,8 @@ interface NavbarProps {
   setTab: (tab: EtherealTab) => void;
   user: User | null;
   phase: Phase | null;
+  serverOnline?: boolean | null;
+  latestHrv?: number | null;
   onOpenProfile: () => void;
   onLogout: () => void;
 }
@@ -23,6 +25,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   setTab,
   user,
   phase,
+  serverOnline = null,
+  latestHrv = null,
   onOpenProfile,
   onLogout,
 }) => {
@@ -129,10 +133,32 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Live Status & User Info */}
         <div className="flex items-center gap-2 sm:gap-3 min-w-max relative">
-          <div className="hidden md:flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary-container/30 text-secondary font-label-caps text-label-caps backdrop-blur-sm">
-            <span className="w-2 h-2 rounded-full bg-secondary animate-pulse" />
-            <span>ESP32 Synced · 68ms HRV</span>
-          </div>
+          <button
+            type="button"
+            onClick={onOpenProfile}
+            title="Configure Laptop Server & ESP32 Connection"
+            className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full font-label-caps text-label-caps backdrop-blur-sm cursor-pointer transition-colors ${
+              serverOnline === false
+                ? "bg-error-container/70 text-on-error-container"
+                : "bg-secondary-container/30 text-secondary"
+            }`}
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                serverOnline === false ? "bg-error" : "bg-secondary animate-pulse"
+              }`}
+            />
+            <span className="hidden md:inline">
+              {serverOnline === false
+                ? "Server Offline · Tap to Set IP"
+                : latestHrv
+                ? `ESP32 Live · ${Math.round(latestHrv)}ms HRV`
+                : "ESP32 Synced"}
+            </span>
+            <span className="md:hidden">
+              {serverOnline === false ? "Offline" : "Live"}
+            </span>
+          </button>
 
           <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-fixed/40 text-primary font-label-caps text-label-caps backdrop-blur-sm">
             <span className="material-symbols-outlined text-sm">auto_awesome</span>
